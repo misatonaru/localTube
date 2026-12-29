@@ -98,3 +98,27 @@ class MediaService:
             "id": media.id,
             **metadata,
         }
+
+    @staticmethod
+    async def get_audio(
+        session: AsyncSession,
+        media_id: int,
+    ) -> Path | None:
+        media = await MediaRepository.get_by_id(
+            session=session,
+            media_id=media_id,
+        )
+
+        if (
+            media is None
+            or not media.is_available
+            or media.media_type != "audio"
+        ):
+            return None
+
+        source = Path(media.path)
+
+        if not source.is_file():
+            return None
+
+        return source

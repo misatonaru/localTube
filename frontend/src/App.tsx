@@ -4,12 +4,14 @@ import {
   Film,
   Image,
   Images,
+  Music,
   Search,
   Settings,
   HardDrive,
   Play,
   Folder,
   FolderOpen,
+  Download,
   X,
   ChevronLeft,
   ChevronRight,
@@ -17,10 +19,12 @@ import {
   LayoutGrid,
   List,
 } from 'lucide-react'
+import { useLocation, useNavigate } from 'react-router-dom'
 
 import { metadataApi } from './api/metadata'
 import api from './api/client'
 import MediaCard from './components/MediaCard'
+import DownloadsPage from './pages/DownloadsPage'
 import type { MediaFile, MediaType } from './types/media'
 
 type FilterType = 'all' | MediaType
@@ -46,6 +50,7 @@ interface FolderGroup {
 const filters: { label: string; value: FilterType }[] = [
   { label: 'Всё', value: 'all' },
   { label: 'Видео', value: 'video' },
+  { label: 'Аудио', value: 'audio' },
   { label: 'Фото', value: 'image' },
   { label: 'GIF', value: 'gif' },
 ]
@@ -96,6 +101,11 @@ function formatDuration(seconds: number | null): string {
 }
 
 function App() {
+  const location = useLocation()
+  const navigate = useNavigate()
+
+  const isDownloadsPage = location.pathname === '/downloads'
+
   const [media, setMedia] = useState<MediaFile[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -297,6 +307,7 @@ function App() {
   const counts = useMemo(() => ({
     all: media.length,
     video: media.filter((item) => item.media_type === 'video').length,
+    audio: media.filter((item) => item.media_type === 'audio').length,
     image: media.filter((item) => item.media_type === 'image').length,
     gif: media.filter((item) => item.media_type === 'gif').length,
   }), [media])
@@ -319,18 +330,21 @@ function App() {
   }
 
   function openFolder(group: FolderGroup) {
+    navigate('/')
     setSelectedFolderKey(getFolderKey(group.sourceRoot, group.folderPath))
     setPage('library')
     setSearch('')
   }
 
   function openFolders() {
+    navigate('/')
     setPage('folders')
     setSelectedFolderKey(null)
     setSearch('')
   }
 
   function openLibrary() {
+    navigate('/')
     setPage('library')
     setSelectedFolderKey(null)
     setFilter('all')
@@ -412,13 +426,22 @@ function App() {
   }, [selectedMedia, selectedIndex, visibleMedia])
 
   function getMediaUrl(item: MediaFile) {
-    const endpoint = item.media_type === 'video' ? 'stream' : 'file'
-    return `/api/library/media/${item.id}/${endpoint}`
+    if (item.media_type === 'video') {
+      return `/api/library/media/${item.id}/stream`
+    }
+
+    if (item.media_type === 'audio') {
+      return `/api/library/media/${item.id}/audio`
+    }
+
+    return `/api/library/media/${item.id}/file`
   }
 
   function selectFilter(value: FilterType) {
+    navigate('/')
     setFilter(value)
     setPage('library')
+    setSelectedFolderKey(null)
   }
 
   function renderMediaItems(items: MediaFile[]) {
@@ -462,7 +485,7 @@ function App() {
               <div className="mt-2 flex flex-wrap gap-3 text-xs text-zinc-500">
                 <span>{formatFileSize(item.file_size)}</span>
 
-                {item.media_type === 'video' && (
+                {(item.media_type === 'video' || item.media_type === 'audio') && (
                   <span>{formatDuration(item.duration)}</span>
                 )}
 
@@ -503,7 +526,7 @@ function App() {
           <button
             onClick={openLibrary}
             className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition ${
-              page === 'library' && !selectedFolderKey
+              !isDownloadsPage && page === 'library' && !selectedFolderKey
                 ? 'bg-violet-600/15 text-violet-400'
                 : 'text-zinc-400 hover:bg-zinc-800 hover:text-white'
             }`}
@@ -516,7 +539,7 @@ function App() {
           <button
             onClick={openFolders}
             className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition ${
-              page === 'folders'
+              !isDownloadsPage && page === 'folders'
                 ? 'bg-violet-600/15 text-violet-400'
                 : 'text-zinc-400 hover:bg-zinc-800 hover:text-white'
             }`}
@@ -526,12 +549,24 @@ function App() {
             <span className="ml-auto text-xs">{folderGroups.length}</span>
           </button>
 
+          <button
+            onClick={() => navigate('/downloads')}
+            className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition ${
+              isDownloadsPage
+                ? 'bg-violet-600/15 text-violet-400'
+                : 'text-zinc-400 hover:bg-zinc-800 hover:text-white'
+            }`}
+          >
+            <Download size={18} />
+            Загрузки
+          </button>
+
           <div className="my-4 border-t border-zinc-800" />
 
           <button
             onClick={() => selectFilter('video')}
             className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition ${
-              filter === 'video'
+              !isDownloadsPage && filter === 'video'
                 ? 'bg-violet-600/15 text-violet-400'
                 : 'text-zinc-400 hover:bg-zinc-800 hover:text-white'
             }`}
@@ -542,9 +577,22 @@ function App() {
           </button>
 
           <button
+            onClick={() => selectFilter('audio')}
+            className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition ${
+              !isDownloadsPage && filter === 'audio'
+                ? 'bg-violet-600/15 text-violet-400'
+                : 'text-zinc-400 hover:bg-zinc-800 hover:text-white'
+            }`}
+          >
+            <Music size={18} />
+            Аудио
+            <span className="ml-auto text-xs">{counts.audio}</span>
+          </button>
+
+          <button
             onClick={() => selectFilter('image')}
             className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition ${
-              filter === 'image'
+              !isDownloadsPage && filter === 'image'
                 ? 'bg-violet-600/15 text-violet-400'
                 : 'text-zinc-400 hover:bg-zinc-800 hover:text-white'
             }`}
@@ -557,7 +605,7 @@ function App() {
           <button
             onClick={() => selectFilter('gif')}
             className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition ${
-              filter === 'gif'
+              !isDownloadsPage && filter === 'gif'
                 ? 'bg-violet-600/15 text-violet-400'
                 : 'text-zinc-400 hover:bg-zinc-800 hover:text-white'
             }`}
@@ -580,33 +628,39 @@ function App() {
         <header className="sticky top-0 z-10 flex h-16 items-center justify-between gap-4 border-b border-zinc-800 bg-[#09090b]/90 px-5 backdrop-blur-xl md:px-8">
           <div className="min-w-0">
             <h2 className="truncate text-lg font-semibold">
-              {page === 'folders'
-                ? 'Каталог папок'
-                : selectedFolder
-                  ? getFolderName(selectedFolder)
-                  : 'Медиатека'}
+              {isDownloadsPage
+                ? 'Загрузки'
+                : page === 'folders'
+                  ? 'Каталог папок'
+                  : selectedFolder
+                    ? getFolderName(selectedFolder)
+                    : 'Медиатека'}
             </h2>
           </div>
 
-          <div className="relative w-full max-w-sm">
-            <Search
-              size={17}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500"
-            />
+          {!isDownloadsPage && (
+            <div className="relative w-full max-w-sm">
+              <Search
+                size={17}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500"
+              />
 
-            <input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder={page === 'folders'
-                ? 'Поиск папок...'
-                : 'Поиск по библиотеке...'}
-              className="w-full rounded-lg border border-zinc-800 bg-zinc-900 py-2 pl-10 pr-4 text-sm outline-none transition placeholder:text-zinc-600 focus:border-violet-500"
-            />
-          </div>
+              <input
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder={page === 'folders'
+                  ? 'Поиск папок...'
+                  : 'Поиск по библиотеке...'}
+                className="w-full rounded-lg border border-zinc-800 bg-zinc-900 py-2 pl-10 pr-4 text-sm outline-none transition placeholder:text-zinc-600 focus:border-violet-500"
+              />
+            </div>
+          )}
         </header>
 
         <div className="p-5 md:p-8">
-          {page === 'folders' ? (
+          {isDownloadsPage ? (
+            <DownloadsPage />
+          ) : page === 'folders' ? (
             <>
               <div className="mb-8">
                 <p className="text-sm text-zinc-500">Твоя коллекция</p>
@@ -856,7 +910,7 @@ function App() {
         </div>
       </main>
 
-      {selectedMedia && (
+      {selectedMedia && !isDownloadsPage && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/95 p-3 backdrop-blur-sm sm:p-6"
           onClick={closeViewer}
@@ -900,6 +954,24 @@ function App() {
                 >
                   Твой браузер не поддерживает воспроизведение видео.
                 </video>
+              ) : selectedMedia.media_type === 'audio' ? (
+                <div className="w-full max-w-xl rounded-2xl border border-zinc-800 bg-zinc-900 p-8">
+                  <Music size={64} className="mx-auto mb-6 text-violet-400" />
+
+                  <h3 className="mb-6 text-center font-medium text-white">
+                    {selectedMedia.filename}
+                  </h3>
+
+                  <audio
+                    key={selectedMedia.id}
+                    src={getMediaUrl(selectedMedia)}
+                    controls
+                    autoPlay
+                    className="w-full"
+                  >
+                    Твой браузер не поддерживает воспроизведение аудио.
+                  </audio>
+                </div>
               ) : (
                 <img
                   key={selectedMedia.id}

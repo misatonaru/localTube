@@ -31,6 +31,7 @@ class DownloadService:
             "no_warnings": True,
             "skip_download": True,
             "noplaylist": True,
+            "remote_components": ["ejs:github"],
         }
 
         with yt_dlp.YoutubeDL(options) as ydl:

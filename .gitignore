@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+
+# Node
+node_modules/
+dist/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# LocalTube data
+data/*
+!data/.gitkeep
+cache/*
+!cache/.gitkeep
+
+# IDE
+.idea/
+.vscode/

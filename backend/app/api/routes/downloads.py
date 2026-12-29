@@ -49,7 +49,7 @@ async def create_download(
     session: AsyncSession = Depends(get_session),
 ) -> DownloadResponse:
     try:
-        return await DownloadService.create(session, data.url)
+        return await DownloadService.create(session, data)
     except ValueError as error:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -65,7 +65,7 @@ async def create_download(
 @router.get("", response_model=list[DownloadResponse])
 async def get_downloads(
     session: AsyncSession = Depends(get_session),
-) -> list[Download]:
+) -> list[DownloadResponse]:
     return await DownloadService.get_all(session)
 
 

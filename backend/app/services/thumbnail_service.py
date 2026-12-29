@@ -4,7 +4,7 @@ import os
 import tempfile
 from pathlib import Path
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, ImageDraw
 
 from app.core.config import settings
 
@@ -59,6 +59,12 @@ class ThumbnailService:
             await asyncio.to_thread(
                 ThumbnailService._generate_image,
                 source,
+                thumbnail_path,
+            )
+
+        elif media_type == "audio":
+            await asyncio.to_thread(
+                ThumbnailService._generate_audio,
                 thumbnail_path,
             )
 
@@ -171,3 +177,35 @@ class ThumbnailService:
                 quality=ThumbnailService.QUALITY,
                 optimize=True,
             )
+            
+    @staticmethod
+    def _generate_audio(destination: Path) -> None:
+        image = Image.new(
+            "RGB",
+            (ThumbnailService.WIDTH, ThumbnailService.HEIGHT),
+            (24, 24, 35),
+        )
+
+        draw = ImageDraw.Draw(image)
+
+        text = "AUDIO"
+        bounds = draw.textbbox((0, 0), text)
+        text_width = bounds[2] - bounds[0]
+        text_height = bounds[3] - bounds[1]
+
+        position = (
+            (ThumbnailService.WIDTH - text_width) // 2,
+            (ThumbnailService.HEIGHT - text_height) // 2,
+        )
+
+        draw.text(
+            position,
+            text,
+            fill=(167, 139, 250),
+        )
+
+        image.save(
+            destination,
+            format="JPEG",
+            quality=ThumbnailService.QUALITY,
+        )

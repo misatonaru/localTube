@@ -1,3 +1,4 @@
+
 import asyncio
 import mimetypes
 from datetime import datetime
@@ -8,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import MEDIA_SOURCES
 from app.repositories.media_repository import MediaRepository
+
 
 VIDEO_EXTENSIONS = {
     ".mp4",
@@ -21,6 +23,17 @@ VIDEO_EXTENSIONS = {
     ".mpg",
     ".mpeg",
     ".ts",
+}
+
+AUDIO_EXTENSIONS = {
+    ".mp3",
+    ".m4a",
+    ".aac",
+    ".ogg",
+    ".opus",
+    ".flac",
+    ".wav",
+    ".wma",
 }
 
 IMAGE_EXTENSIONS = {
@@ -37,12 +50,16 @@ GIF_EXTENSIONS = {".gif"}
 
 
 class MediaScanner:
+
     @staticmethod
     def get_media_type(extension: str) -> str | None:
         extension = extension.lower()
 
         if extension in VIDEO_EXTENSIONS:
             return "video"
+
+        if extension in AUDIO_EXTENSIONS:
+            return "audio"
 
         if extension in IMAGE_EXTENSIONS:
             return "image"
@@ -51,6 +68,85 @@ class MediaScanner:
             return "gif"
 
         return None
+
+    @staticmethod
+    def build_file_data(
+        path: Path,
+        source: Path,
+    ) -> dict | None:
+        path = path.resolve()
+        source = source.expanduser().resolve()
+
+        if not path.is_file():
+            return None
+
+        if not path.is_relative_to(source):
+            return None
+
+        extension = path.suffix.lower()
+        media_type = MediaScanner.get_media_type(extension)
+
+        if media_type is None:
+            return None
+
+        stat = path.stat()
+        mime_type, _ = mimetypes.guess_type(str(path))
+
+        return {
+            "path": str(path),
+            "source_root": str(source),
+            "relative_path": path.relative_to(source).as_posix(),
+            "filename": path.name,
+            "extension": extension,
+            "media_type": media_type,
+            "mime_type": mime_type or "application/octet-stream",
+            "file_size": stat.st_size,
+            "file_modified_at": datetime.fromtimestamp(stat.st_mtime),
+        }
+
+    @staticmethod
+    async def index_file(
+        session: AsyncSession,
+        path: Path,
+    ) -> bool:
+        path = path.expanduser().resolve()
+
+        if not path.is_file():
+            return False
+
+        matching_sources = []
+
+        for source in MEDIA_SOURCES:
+            source = source.expanduser().resolve()
+
+            if path.is_relative_to(source):
+                matching_sources.append(source)
+
+        if not matching_sources:
+            raise ValueError(
+                f"Файл находится вне источников медиатеки: {path}"
+            )
+
+        # При пересечении источников выбираем самый вложенный.
+        source = max(
+            matching_sources,
+            key=lambda item: len(item.parts),
+        )
+
+        file_data = MediaScanner.build_file_data(
+            path=path,
+            source=source,
+        )
+
+        if file_data is None:
+            return False
+
+        await MediaRepository.sync_one(
+            session=session,
+            file_data=file_data,
+        )
+
+        return True
 
     @staticmethod
     def scan_directory(
@@ -79,30 +175,16 @@ class MediaScanner:
                         skipped += 1
                         continue
 
-                    extension = path.suffix.lower()
-                    media_type = MediaScanner.get_media_type(extension)
+                    file_data = MediaScanner.build_file_data(
+                        path=path,
+                        source=source,
+                    )
 
-                    if media_type is None:
+                    if file_data is None:
                         skipped += 1
                         continue
 
-                    stat = path.stat()
-
-                    mime_type, _ = mimetypes.guess_type(str(path))
-
-                    files.append(
-                        {
-                            "path": str(path.resolve()),
-                            "source_root": str(source),
-                            "relative_path": path.relative_to(source).as_posix(),
-                            "filename": path.name,
-                            "extension": extension,
-                            "media_type": media_type,
-                            "mime_type": mime_type or "application/octet-stream",
-                            "file_size": stat.st_size,
-                            "file_modified_at": datetime.fromtimestamp(stat.st_mtime),
-                        }
-                    )
+                    files.append(file_data)
 
                 except (OSError, ValueError) as error:
                     errors.append(f"{path}: {error}")
@@ -113,12 +195,10 @@ class MediaScanner:
     @staticmethod
     async def scan(session: AsyncSession) -> dict:
 
-        # path -> metadata
         discovered_files: dict[str, dict] = {}
 
         skipped = 0
         errors = []
-
         sources = []
 
         for source in MEDIA_SOURCES:
@@ -138,7 +218,6 @@ class MediaScanner:
             except OSError as error:
                 errors.append(f"Ошибка пути {source}: {error}")
 
-        # Сначала сканируем все источники.
         for source in sources:
             try:
                 files, source_skipped, source_errors = await asyncio.to_thread(
@@ -151,11 +230,8 @@ class MediaScanner:
 
                 for item in files:
                     path = item["path"]
-
                     existing = discovered_files.get(path)
 
-                    # При пересечении источников выбираем наиболее
-                    # вложенную папку как source_root.
                     if existing is None or len(item["source_root"]) > len(
                         existing["source_root"]
                     ):
@@ -164,17 +240,14 @@ class MediaScanner:
             except OSError as error:
                 errors.append(f"Ошибка сканирования {source}: {error}")
 
-        all_files = list(discovered_files.values())
-
-        # Синхронизируем библиотеку только один раз.
         sync_result = await MediaRepository.sync_all(
             session=session,
-            files=all_files,
+            files=list(discovered_files.values()),
         )
 
         return {
             "status": "completed",
-            "scanned": len(all_files),
+            "scanned": len(discovered_files),
             "added": sync_result["added"],
             "updated": sync_result["updated"],
             "unavailable": sync_result["unavailable"],

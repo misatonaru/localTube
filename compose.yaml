@@ -1,0 +1,68 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      args:
+        APP_UID: ${HOST_UID:-1000}
+        APP_GID: ${HOST_GID:-982}
+
+    container_name: localtube-backend
+    restart: unless-stopped
+    init: true
+
+    user: "${HOST_UID:-1000}:${HOST_GID:-982}"
+
+    environment:
+      APP_NAME: LocalTube
+      HOST: 0.0.0.0
+      PORT: 8000
+      DEBUG: "false"
+
+      DATABASE_URL: sqlite+aiosqlite:////app/data/localtube.db
+
+      DATA_DIR: /app/data
+      CACHE_DIR: /app/cache
+
+      MEDIA_VIDEOS_DIR: ${HOME}/Videos
+      MEDIA_PICTURES_DIR: ${HOME}/Pictures
+      DOWNLOADS_DIR: ${HOME}/Videos/LocalTube
+
+      MAX_CONCURRENT_DOWNLOADS: 2
+
+    volumes:
+      - ./data:/app/data
+      - ./cache:/app/cache
+
+      - "${HOME}/Videos:${HOME}/Videos:ro"
+      - "${HOME}/Pictures:${HOME}/Pictures:ro"
+      - "${HOME}/Videos/LocalTube:${HOME}/Videos/LocalTube:rw"
+
+    expose:
+      - "8000"
+
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/').read()"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+
+    container_name: localtube-frontend
+    restart: unless-stopped
+
+    depends_on:
+      backend:
+        condition: service_healthy
+
+    ports:
+      - "8080:80"

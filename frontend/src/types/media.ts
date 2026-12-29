@@ -1,4 +1,4 @@
-export type MediaType = 'video' | 'image' | 'gif'
+export type MediaType = 'video' | 'audio' | 'image' | 'gif'
 
 export interface MediaFile {
   id: number

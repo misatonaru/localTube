@@ -12,6 +12,7 @@ from sqlalchemy import select
 from app.core.config import settings
 from app.core.database import async_session_factory
 from app.models.download import Download
+from app.services.media_scanner import MediaScanner
 
 
 logger = logging.getLogger(__name__)
@@ -185,6 +186,25 @@ class DownloadWorker:
 
                 await session.commit()
 
+            try:
+                async with async_session_factory() as session:
+                    indexed = await MediaScanner.index_file(
+                        session=session,
+                        path=file_path,
+                    )
+
+                if indexed:
+                    logger.info(
+                        "Download %s added to media library",
+                        download_id,
+                    )
+
+            except Exception:
+                logger.exception(
+                    "Could not index downloaded file %s",
+                    file_path,
+                )
+
             logger.info("Download %s completed", download_id)
 
         except yt_dlp.utils.DownloadCancelled:
@@ -310,6 +330,7 @@ class DownloadWorker:
             "continuedl": True,
             "overwrites": False,
             "postprocessors": postprocessors,
+            "remote_components": ["ejs:github"],
         }
 
         with yt_dlp.YoutubeDL(options) as ydl:

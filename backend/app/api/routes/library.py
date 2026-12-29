@@ -29,7 +29,7 @@ async def scan_library(
 async def get_media(
     session: Annotated[AsyncSession, Depends(get_session)],
     media_type: Annotated[
-        Literal["video", "image", "gif"] | None,
+        Literal["video", "audio", "image", "gif"] | None,
         Query(),
     ] = None,
 ):
@@ -171,5 +171,31 @@ async def get_original_file(
     return FileResponse(
         path=media.path,
         media_type=media.mime_type,
+        content_disposition_type="inline",
+    )
+
+@router.get("/media/{media_id}/audio")
+async def stream_audio(
+    media_id: int,
+    session: Annotated[AsyncSession, Depends(get_session)],
+):
+    audio = await MediaService.get_audio(
+        session=session,
+        media_id=media_id,
+    )
+
+    if audio is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Audio not found",
+        )
+
+    import mimetypes
+
+    mime_type, _ = mimetypes.guess_type(str(audio))
+
+    return FileResponse(
+        path=audio,
+        media_type=mime_type or "audio/mpeg",
         content_disposition_type="inline",
     )
