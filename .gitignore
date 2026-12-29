@@ -24,3 +24,11 @@ cache/*
 # IDE
 .idea/
 .vscode/
+
+# Local data
+data/
+cache/
+
+# OS
+.DS_Store
+Thumbs.db
